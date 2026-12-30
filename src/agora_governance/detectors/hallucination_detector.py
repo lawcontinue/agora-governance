@@ -10,10 +10,10 @@ Two hallucination types:
 2. Reasoning-driven: errors amplify through long reasoning chains
 """
 
-from typing import List, Dict, Any, Optional
+import re
 from dataclasses import dataclass
 from enum import Enum
-import re
+from typing import Any, Dict, List, Optional
 
 
 class HallucinationType(Enum):

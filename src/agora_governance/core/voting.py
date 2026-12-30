@@ -6,9 +6,9 @@ with configurable thresholds and tie-breaking.
 """
 
 import logging
-from enum import Enum
 from dataclasses import dataclass, field
-from typing import List, Optional, Callable
+from enum import Enum
+from typing import List
 
 logger = logging.getLogger(__name__)
 
@@ -42,7 +42,7 @@ class VotingResult:
 class VotingMechanism:
     """
     Configurable voting mechanism for governance decisions.
-    
+
     Supports:
     - Simple majority
     - Unanimous approval

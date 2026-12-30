@@ -21,7 +21,7 @@ AI agents with tool access can cause real-world impact — deleting databases, s
 - **Batch Detection** — Operations targeting >5 recipients auto-escalate to P0
 - **Voting Mechanism** — Multi-agent consensus with majority, unanimous, and weighted voting
 - **Hallucination Detection** — Pattern-based detection of common LLM hallucination patterns
-- **Precedent Store** — Historical decision retrieval for consistent governance
+- **Precedent Store** — Append-only, tamper-evident SHA-256 hash-chained decision log with `verify_chain()` and conflict detection *(detects corruption/partial tampering; not tamper-proof against same-UID rewrites)*
 
 ## Quick Start
 
@@ -30,31 +30,49 @@ pip install agora-governance
 ```
 
 ```python
-from agora_governance.core import OperationClassifier, TrustManager, HITLEscalation
-from agora_governance.core.operation_classifier import RiskLevel
-
-# 1. Classify an operation
-classifier = OperationClassifier()
-risk = classifier.classify({"action": "rm -rf /tmp/old_data"})
-
-print(risk.level)        # RiskLevel.P0
-print(risk.default_action)  # "deny"
-
-# 2. Check trust level
-trust_mgr = TrustManager()
-trust_level = trust_mgr.check("agent-1", "batch_delete")
-# First time: requires confirmation
-
-# After 3 approved actions: auto-approve with logging
-
-# 3. HITL escalation (async)
-escalation = HITLEscalation(timeout_seconds=300)  # 5min default-deny
-result = await escalation.request_approval(
-    action="send_email",
-    requester="agent-1",
-    risk_level=RiskLevel.P1,
+from agora_governance.core import (
+    HITLEscalation,
+    OperationClassifier,
+    RiskLevel,
+    StructuredToolAction,
+    TrustManager,
 )
-# If no human responds in 5 minutes: denied by default
+
+# 1. Classify a structured tool call (Layer 1 fail-closed gate)
+classifier = OperationClassifier()
+risk = classifier.classify_structured(
+    StructuredToolAction(
+        workspace_root_key="/workspace",
+        tool_name="file_read",
+        side_effect="none",
+        risk_level=RiskLevel.P2,
+        normalized_scope="README.md",
+        tainted=False,
+    )
+)
+print(risk.level)          # RiskLevel.P2
+print(risk.policy_action)  # "ALLOW"
+
+# Legacy free-text classification
+text_risk = classifier.classify({"action": "rm -rf /tmp/old_data"})
+print(text_risk.level)           # RiskLevel.P0
+print(text_risk.default_action)  # "deny"
+
+# 2. Check trust level (P0 and unknown risk levels NEVER auto-approve)
+trust_mgr = TrustManager()
+can_auto, score = trust_mgr.check_trust("batch_delete")
+# First time: (False, 0) — requires confirmation
+can_auto_p0, _ = trust_mgr.check_for_risk(RiskLevel.P0, "batch_delete")
+# Always (False, score), even after >= 3 confirmations
+
+# 3. HITL escalation (async; P0 enum, "P0", and unknown values all fail closed)
+escalation = HITLEscalation(default_timeout=300)  # 5min default-deny
+result = await escalation.request_approval(
+    decision={"action": "drop table users"},
+    risk_level=RiskLevel.P0,
+    risk_category="db_delete",
+)
+# If no human responds before timeout: approved=False (HITLStatus.TIMEOUT)
 ```
 
 ## Architecture
